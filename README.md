@@ -187,6 +187,7 @@ python -m src.registry predict
 Лучший запуск №5; его параметры сохранены в `params.yaml`. `champion` назначается только при улучшении R², а `challenger` остаётся кандидатом. Фактические номера версий следует читать через `python -m src.registry status`; они не содержатся в присланном ноутбуке.
 
 Убедитесь, что `dvc repro -f` выполнен на лучших параметрах перед обновлением `dvc.lock`. Значения таблицы получены из выполненного Colab, а не из локального запуска GitHub-ветки.
+
 # ЛР3. Тесты, валидация данных и непрерывная интеграция
 
 Вариант 2 — Wine Quality (красные вина UCI). Схема `src/schema.py` проверяет
@@ -235,3 +236,17 @@ Workflow `.github/workflows/ci.yml` разделён на `checks` и `pipeline`
 требует пустой результат `dvc status --json`, отдельно запускает тест
 воспроизводимости и публикует метрики в сводке и в комментарии к PR. Оно
 использует Actions secret `DAGSHUB_TOKEN`. Кеш uv включён в обоих заданиях.
+
+- [Успешный запуск CI](https://github.com/St1ck123/mlopslr1/actions/runs/48741313080):
+  прошли `checks` и `pipeline`, `dvc status --json` вернул `{}`.
+- [Комментарий GitHub Actions в PR №2](https://github.com/St1ck123/mlopslr1/pull/2#issuecomment-7614083821):
+  R² = 0.3070, MAE = 0.5139, RMSE = 0.6768, 272 тестовых наблюдения.
+
+**Опыт со сломанным тестом.** В коммите `6e4e15b` тест `test_health`
+намеренно ожидал HTTP 201 вместо 200. В [красном запуске CI](https://github.com/St1ck123/mlopslr1/actions/runs/48739887061)
+`checks` упал на `assert 200 == 201`, а `pipeline` был пропущен. PR получил
+статус `BLOCKED`: [правило ветки `main`](https://github.com/St1ck123/mlopslr1/rules/29263300)
+требует pull request и обе проверки. Коммит `d8ab517` вернул ожидание
+HTTP 200, после чего тест снова прошёл.
+
+![PR №2: успешная проверка и комментарий GitHub Actions с метриками](docs/lr3/pr-metrics.png)
