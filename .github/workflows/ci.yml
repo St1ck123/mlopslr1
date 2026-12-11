@@ -45,7 +45,7 @@ jobs:
       - run: uv sync --locked
       - name: Исходные данные из DVC
         env:
-          AWS_ACCESS_KEY_ID: St1ck123
+          AWS_ACCESS_KEY_ID: ${{ secrets.DAGSHUB_TOKEN }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.DAGSHUB_TOKEN }}
           AWS_EC2_METADATA_DISABLED: 'true'
         run: |
