@@ -45,11 +45,11 @@ jobs:
       - run: uv sync --locked
       - name: Исходные данные из DVC
         env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.DAGSHUB_TOKEN }}
+          AWS_ACCESS_KEY_ID: St1ck123
           AWS_SECRET_ACCESS_KEY: ${{ secrets.DAGSHUB_TOKEN }}
           AWS_EC2_METADATA_DISABLED: 'true'
         run: |
-          if [ -z "$AWS_ACCESS_KEY_ID" ]; then
+          if [ -z "$AWS_SECRET_ACCESS_KEY" ]; then
             echo '::error::В Actions не задан секрет DAGSHUB_TOKEN'
             exit 1
           fi
