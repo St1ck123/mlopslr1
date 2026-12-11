@@ -155,3 +155,98 @@ pre-commit run --all-files
 
 Токены в репозиторий не попадают: в Colab они читаются из «Секретов»
 (`userdata.get`), ключи DVC пишутся только в `.dvc/config.local`.
+
+## ЛР2. Эксперименты и реестр моделей
+
+Проект продолжает Wine Quality (вариант 2). Эксперимент MLflow: `wine-quality-lr2`; модель: `wine-quality-regressor`.
+
+Сервер: https://dagshub.com/St1ck123/mlopslr1.mlflow
+
+В Colab задайте секрет `DAGSHUB_TOKEN`; не помещайте его в Git. Для трекинга нужны переменные `MLFLOW_TRACKING_URI`, `MLFLOW_TRACKING_USERNAME`, `MLFLOW_TRACKING_PASSWORD`.
+
+```bash
+dvc pull
+python -m src.experiments
+python -m src.registry register
+python -m src.registry promote
+python -m src.registry status
+python -m src.registry predict
+```
+
+Шесть запусков сравнивались на неизменном тесте; `train` и `evaluate` пишут данные в один MLflow run.
+
+| № | Модель | R² | MAE | RMSE | Время, с |
+|---|---|---:|---:|---:|---:|
+| 1 | Ridge (alpha=1) | 0.2672 | 0.5279 | 0.6959 | 0.0204 |
+| 2 | Ridge (alpha=10) | 0.2671 | 0.5277 | 0.6960 | 0.0050 |
+| 3 | Random Forest (200/12/2) | 0.2901 | 0.5187 | 0.6849 | 1.2082 |
+| 4 | Random Forest (300/16/1) | 0.2923 | 0.5180 | 0.6839 | 2.0972 |
+| 5 | Gradient Boosting (200/2/2, lr=.05) | **0.3070** | **0.5139** | **0.6768** | 0.5395 |
+| 6 | Gradient Boosting (350/3/2, lr=.05) | 0.2959 | 0.5264 | 0.6821 | 1.3063 |
+
+Лучший запуск №5; его параметры сохранены в `params.yaml`. `champion` назначается только при улучшении R², а `challenger` остаётся кандидатом. Фактические номера версий следует читать через `python -m src.registry status`; они не содержатся в присланном ноутбуке.
+
+Убедитесь, что `dvc repro -f` выполнен на лучших параметрах перед обновлением `dvc.lock`. Значения таблицы получены из выполненного Colab, а не из локального запуска GitHub-ветки.
+
+# ЛР3. Тесты, валидация данных и непрерывная интеграция
+
+Вариант 2 — Wine Quality (красные вина UCI). Схема `src/schema.py` проверяет
+11 физико-химических признаков и целочисленную оценку `quality` от 0 до 10.
+Валидация выполняется в самом начале `prepare`, до удаления дублей и разбиения.
+Pandera собирает все нарушения (`lazy=True`) и печатает колонку, проверку,
+значение и индекс строки. Для расчёта доли свободного SO₂ общий SO₂ должен быть
+строго больше нуля. Диапазоны общие для таблицы и API.
+
+| Группа | Проверки |
+|---|---|
+| Признаки и разбиение | Формулы SO₂ и кислотности, положение цели, отключение дополнительных признаков, сохранение порядка строк |
+| Схема | Корректная строка, несколько ошибок сразу, дробная или отсутствующая оценка, неверный тип, пропуск и нулевой общий SO₂ |
+| Пакетный прогноз | Порядок признаков модели, исключение цели, отказ при отсутствующем признаке, загрузка артефакта и CSV |
+| FastAPI | `GET /health`, численный ответ `POST /predict`, ошибки 422 и 503; `TestClient` работает без сервера |
+| Регрессии ЛР1–ЛР2 | Два независимых запуска пайплайна и обучение трёх типов регрессоров |
+
+```bash
+uv sync --locked --python 3.13
+uv run --locked ruff check .
+uv run --locked ruff format --check .
+uv run --locked pytest -q
+```
+
+Для проверки API используется небольшая модель, которую фикстура обучает и
+сохраняет во временном каталоге. Тест воспроизводимости требует исходный CSV и
+запускается отдельно после `dvc pull` в задании `pipeline`.
+
+```bash
+uv run --locked dvc pull data/raw/wine.csv.dvc
+uv run --locked dvc repro
+uv run --locked dvc status --json
+uv run --locked python -m src.predict --input data/raw/wine.csv
+```
+
+Пакетный прогноз сохраняет `reports/predictions.csv` в порядке входных строк.
+Разрешено передать CSV без `quality`. При настроенном MLflow ключ
+`--from-registry champion` выбирает модель ЛР2 по алиасу. HTTP-интерфейс
+принимает JSON `{"records": [...]}` с 11 исходными признаками в каждом объекте.
+
+### CI и сдача
+
+Workflow `.github/workflows/ci.yml` разделён на `checks` и `pipeline`.
+Первое задание ставит зависимости из `uv.lock` и запускает Ruff и pytest.
+Второе скачивает версионированный вход из DagsHub, воспроизводит пайплайн,
+требует пустой результат `dvc status --json`, отдельно запускает тест
+воспроизводимости и публикует метрики в сводке и в комментарии к PR. Оно
+использует Actions secret `DAGSHUB_TOKEN`. Кеш uv включён в обоих заданиях.
+
+- [Успешный запуск CI](https://github.com/St1ck123/mlopslr1/actions/runs/48741313080):
+  прошли `checks` и `pipeline`, `dvc status --json` вернул `{}`.
+- [Комментарий GitHub Actions в PR №2](https://github.com/St1ck123/mlopslr1/pull/2#issuecomment-7614083821):
+  R² = 0.3070, MAE = 0.5139, RMSE = 0.6768, 272 тестовых наблюдения.
+
+**Опыт со сломанным тестом.** В коммите `6e4e15b` тест `test_health`
+намеренно ожидал HTTP 201 вместо 200. В [красном запуске CI](https://github.com/St1ck123/mlopslr1/actions/runs/48739887061)
+`checks` упал на `assert 200 == 201`, а `pipeline` был пропущен. PR получил
+статус `BLOCKED`: [правило ветки `main`](https://github.com/St1ck123/mlopslr1/rules/29263300)
+требует pull request и обе проверки. Коммит `d8ab517` вернул ожидание
+HTTP 200, после чего тест снова прошёл.
+
+![PR №2: успешная проверка и комментарий GitHub Actions с метриками](docs/lr3/pr-metrics.png)

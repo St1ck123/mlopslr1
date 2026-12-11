@@ -25,3 +25,8 @@ def test_ordered_split_keeps_tail_in_test():
     train, test = split(frame, 0.2, "ordered", seed=0)
     assert list(test["x"]) == [8, 9]
     assert len(train) == 8
+
+
+def test_optional_features_can_be_disabled(wine_record):
+    frame = pd.DataFrame([wine_record])
+    pd.testing.assert_frame_equal(build(frame, "quality", extra_features=False), frame)

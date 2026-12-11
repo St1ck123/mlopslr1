@@ -9,28 +9,12 @@
 from __future__ import annotations
 
 import pandas as pd
+from pandera.errors import SchemaErrors
 
+from src.schema import validate_raw
 from src.utils import ensure_parent, get_logger, load_params
 
 log = get_logger("prepare")
-
-COLUMNS = [
-    "fixed_acidity", "volatile_acidity", "citric_acid", "residual_sugar",
-    "chlorides", "free_sulfur_dioxide", "total_sulfur_dioxide", "density",
-    "ph", "sulphates", "alcohol", "quality",
-]  # fmt: skip
-
-
-def check(frame: pd.DataFrame, target: str) -> pd.DataFrame:
-    """Минимальная схема: состав колонок, пропуски, диапазон оценки."""
-    missing = set(COLUMNS) - set(frame.columns)
-    if missing:
-        raise ValueError(f"нет колонок: {sorted(missing)}")
-    if frame[COLUMNS].isna().any().any():
-        raise ValueError("в данных есть пропуски")
-    if not frame[target].between(0, 10).all():
-        raise ValueError(f"{target} вне диапазона 0–10")
-    return frame[COLUMNS]
 
 
 def split(frame: pd.DataFrame, test_size: float, how: str, seed: int) -> tuple:
@@ -46,7 +30,11 @@ def main() -> None:
     params = load_params()
     data = params["data"]
 
-    raw = check(pd.read_csv(data["raw"]), data["target"])
+    try:
+        raw = validate_raw(pd.read_csv(data["raw"]))
+    except SchemaErrors as exc:
+        log.error("Нарушения схемы:\n%s", exc.failure_cases.to_string(index=False))
+        raise SystemExit(1) from exc
     clean = raw.drop_duplicates().reset_index(drop=True)
     log.info("схема пройдена: %d строк, после удаления дублей %d", len(raw), len(clean))
 
