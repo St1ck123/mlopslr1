@@ -1,0 +1,94 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10
+        with:
+          version: '0.13.14'
+          python-version: '3.13'
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run --locked ruff check .
+      - run: uv run --locked ruff format --check .
+      - run: uv run --locked pytest -q
+
+  pipeline:
+    name: pipeline
+    runs-on: ubuntu-latest
+    needs: checks
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10
+        with:
+          version: '0.13.14'
+          python-version: '3.13'
+          enable-cache: true
+      - run: uv sync --locked
+      - name: Исходные данные из DVC
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.DAGSHUB_TOKEN }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.DAGSHUB_TOKEN }}
+          AWS_EC2_METADATA_DISABLED: 'true'
+        run: |
+          if [ -z "$AWS_ACCESS_KEY_ID" ]; then
+            echo '::error::В Actions не задан секрет DAGSHUB_TOKEN'
+            exit 1
+          fi
+          uv run --locked dvc pull data/raw/wine.csv.dvc
+      - name: Воспроизведение пайплайна
+        run: uv run --locked dvc repro
+      - name: Пайплайн не требует пересчёта
+        run: |
+          uv run --locked dvc status --json > "$RUNNER_TEMP/dvc-status.json"
+          cat "$RUNNER_TEMP/dvc-status.json"
+          jq -e '. == {}' "$RUNNER_TEMP/dvc-status.json"
+      - name: Воспроизводимость на исходных данных
+        run: uv run --locked pytest -q tests/test_reproducibility.py
+      - name: Метрики в сводку запуска
+        run: |
+          {
+            echo '### Метрики Wine Quality после `dvc repro`'
+            echo '```json'
+            cat reports/metrics.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Метрики комментарием к pull request
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const fs = require('node:fs');
+            const metrics = fs.readFileSync('reports/metrics.json', 'utf8').trim();
+            const marker = '<!-- wine-quality-lr3-metrics -->';
+            const body = [marker, '**Метрики Wine Quality после `dvc repro`**',
+              '```json', metrics, '```',
+              `[Запуск CI](${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId})`,
+            ].join('\n');
+            const issue = {...context.repo, issue_number: context.issue.number};
+            const comments = await github.paginate(github.rest.issues.listComments, issue);
+            const previous = comments.find(comment =>
+              comment.user.login === 'github-actions[bot]' && comment.body.startsWith(marker));
+            if (previous) {
+              await github.rest.issues.updateComment({...context.repo, comment_id: previous.id, body});
+            } else {
+              await github.rest.issues.createComment({...issue, body});
+            }

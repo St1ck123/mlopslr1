@@ -2,17 +2,18 @@
 
 from __future__ import annotations
 
-import joblib
 import json
 import time
+
+import joblib
 import pandas as pd
 from sklearn.ensemble import GradientBoostingRegressor, RandomForestRegressor
 from sklearn.linear_model import Ridge
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
-from src.utils import ensure_parent, get_logger, load_params
 from src import tracking
+from src.utils import ensure_parent, get_logger, load_params
 
 log = get_logger("train")
 
@@ -55,10 +56,19 @@ def main() -> None:
         {"model": model, "features": list(x_train.columns)}, ensure_parent(MODEL_OUT)
     )
     ensure_parent("reports/train_info.json").write_text(
-        json.dumps({"train_seconds": round(elapsed, 4), "n_train": len(frame), "model": params["train"]["model"]}, indent=2),
+        json.dumps(
+            {
+                "train_seconds": round(elapsed, 4),
+                "n_train": len(frame),
+                "model": params["train"]["model"],
+            },
+            indent=2,
+        ),
         encoding="utf-8",
     )
-    tracking.log_training(params["mlflow"]["experiment"], params["train"], model, x_train.head(50)) if tracking.enabled() else None
+    tracking.log_training(
+        params["mlflow"]["experiment"], params["train"], model, x_train.head(50)
+    ) if tracking.enabled() else None
     log.info("обучено: %s на %d строках", params["train"]["model"], len(frame))
 
 

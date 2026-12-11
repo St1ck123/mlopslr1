@@ -19,4 +19,5 @@ reports/model_uri.txt
 reports/train_info.json
 reports/registry_status.json
 reports/registry_predictions.csv
+reports/predictions.csv
 results/

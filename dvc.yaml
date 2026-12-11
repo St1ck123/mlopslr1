@@ -3,6 +3,7 @@ stages:
     cmd: python -m src.prepare
     deps:
       - src/prepare.py
+      - src/schema.py
       - src/utils.py
       - data/raw/wine.csv
     params:

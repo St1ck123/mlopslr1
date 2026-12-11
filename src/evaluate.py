@@ -12,8 +12,8 @@ import joblib
 import pandas as pd
 from sklearn.metrics import mean_absolute_error, r2_score, root_mean_squared_error
 
-from src.utils import ensure_parent, get_logger, load_params
 from src import tracking
+from src.utils import ensure_parent, get_logger, load_params
 
 log = get_logger("evaluate")
 

@@ -6,9 +6,9 @@ import os
 from pathlib import Path
 
 import mlflow
-from mlflow.tracking import MlflowClient
 import pandas as pd
 import yaml
+from mlflow.tracking import MlflowClient
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -30,7 +30,7 @@ def metric(client, version, key):
 
 def register(model_uri=None, run_id=None):
     if not os.environ.get("MLFLOW_TRACKING_URI"):
-        raise EnvironmentError("Сначала настройте MLFLOW_TRACKING_URI")
+        raise OSError("Сначала настройте MLFLOW_TRACKING_URI")
     name = settings()["model_name"]
     if not model_uri:
         model_uri = (ROOT / "reports/model_uri.txt").read_text(encoding="utf-8").strip()
@@ -67,7 +67,11 @@ def promote():
     better = candidate_score > current_score
     if better:
         client.set_registered_model_alias(name, "champion", candidate.version)
-    print(f"challenger v{candidate.version}: {candidate_score:.4f}; champion v{champion.version}: {current_score:.4f}; {'PROMOTE' if better else 'KEEP'}")
+    print(
+        f"challenger v{candidate.version}: {candidate_score:.4f}; "
+        f"champion v{champion.version}: {current_score:.4f}; "
+        f"{'PROMOTE' if better else 'KEEP'}"
+    )
     return better
 
 
@@ -97,13 +101,15 @@ def predict():
     cfg = settings()
     frame = pd.read_csv(ROOT / "data/features/test.csv").head(5)
     x = frame.drop(columns=["quality"])
-    model = mlflow.sklearn.load_model(f'models:/{cfg["model_name"]}@champion')
+    model = mlflow.sklearn.load_model(f"models:/{cfg['model_name']}@champion")
     if hasattr(model, "feature_names_in_"):
         x = x[list(model.feature_names_in_)]
-    output = pd.DataFrame({
-        "quality_true": frame["quality"],
-        "quality_pred": model.predict(x),
-    })
+    output = pd.DataFrame(
+        {
+            "quality_true": frame["quality"],
+            "quality_pred": model.predict(x),
+        }
+    )
     path = ROOT / "reports/registry_predictions.csv"
     path.parent.mkdir(exist_ok=True)
     output.to_csv(path, index=False)
