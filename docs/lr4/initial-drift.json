@@ -1,0 +1,40 @@
+{
+  "drifted": 13,
+  "n_features": 13,
+  "share": 1.0,
+  "p_values": {
+    "fixed_acidity": 8.39923376048967e-124,
+    "volatile_acidity": 6.37895666340763e-185,
+    "citric_acid": 5.942899828945412e-31,
+    "residual_sugar": 1.2441869485306977e-90,
+    "chlorides": 4.3e-322,
+    "free_sulfur_dioxide": 1.330028092656595e-120,
+    "total_sulfur_dioxide": 1.943756790023383e-259,
+    "density": 1.336562096155214e-120,
+    "ph": 1.6290486064500334e-38,
+    "sulphates": 4.049808363553916e-117,
+    "alcohol": 0.001345782341208439,
+    "free_so2_share": 3.663702232473292e-58,
+    "total_acidity": 1.5088979158711858e-165
+  },
+  "champion_version": "1",
+  "n_rows": 793,
+  "quality": {
+    "r2": 0.1590168309408181,
+    "mae": 0.626257811590077,
+    "rmse": 0.8024678278939223
+  },
+  "target_drift": {
+    "drifted": 1,
+    "n_features": 1,
+    "share": 1.0,
+    "p_values": {
+      "quality": 5.272603393465528e-05
+    }
+  },
+  "status": "alert",
+  "reasons": [
+    "Дрейф 100.0% > 30%",
+    "R2 = 0.1590 < 0.25"
+  ]
+}
