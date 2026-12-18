@@ -26,18 +26,19 @@ jobs:
           python-version: '3.13'
           enable-cache: true
       - run: uv sync --locked
+      - run: uv pip install -r requirements-release.txt
       - name: Получение данных и обучение
         run: |
-          uv run --locked dvc pull data/raw/wine.csv.dvc
-          uv run --locked python -m src.stream --augment
-          uv run --locked dvc add data/raw/wine.csv
-          uv run --locked dvc repro --force
-          uv run --locked dvc push
+          uv run --no-sync dvc pull data/raw/wine.csv.dvc
+          uv run --no-sync python -m src.stream --augment
+          uv run --no-sync dvc add data/raw/wine.csv
+          uv run --no-sync dvc repro --force
+          uv run --no-sync dvc push
       - name: Регистрация и сравнение на фиксированном потоке
         run: |
-          uv run --locked python -m src.registry register
-          uv run --locked python -m src.registry promote --holdout data/stream/white.csv
-          uv run --locked python -m src.registry status
+          uv run --no-sync python -m src.registry register
+          uv run --no-sync python -m src.registry promote --holdout data/stream/white.csv
+          uv run --no-sync python -m src.registry status
           cat reports/promotion.json >> "$GITHUB_STEP_SUMMARY"
       - name: Зафиксировать новую версию DVC
         env:

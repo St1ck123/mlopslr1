@@ -256,8 +256,10 @@ HTTP 200, после чего тест снова прошёл.
 Поток варианта 2 — белые вина UCI. `src.stream` детерминированно выделяет 20% уникальных наблюдений белых вин (seed 42) для фиксированного потока и сравнения версий. Остальные белые вина входят в обучающий набор при `--augment`.
 
 ```bash
-uv run python -m src.stream
-uv run python -m src.predict --input data/stream/white.csv --from-registry champion
+uv sync --locked
+uv pip install -r requirements-release.txt
+uv run --no-sync python -m src.stream
+uv run --no-sync python -m src.predict --input data/stream/white.csv --from-registry champion
 uv pip install -r requirements-monitor.txt
 uv run --no-sync python -m src.monitor --current data/stream/white.csv
 ```

@@ -17,8 +17,9 @@ jobs:
           python-version: '3.13'
           enable-cache: true
       - run: uv sync --locked
-      - run: uv run --locked python -m src.stream
-      - run: uv run --locked python -m src.predict --input data/stream/white.csv --from-registry champion
+      - run: uv pip install -r requirements-release.txt
+      - run: uv run --no-sync python -m src.stream
+      - run: uv run --no-sync python -m src.predict --input data/stream/white.csv --from-registry champion
       - uses: actions/upload-artifact@v7
         with:
           name: predictions

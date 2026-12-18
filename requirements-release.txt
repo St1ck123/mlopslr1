@@ -1,0 +1,6 @@
+# Среда исходного champion из MLflow Model Registry.
+scikit-learn==1.6.1
+pandas==2.2.3
+numpy==2.4.6
+scipy==1.16.3
+cloudpickle==3.1.2
