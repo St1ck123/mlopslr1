@@ -75,6 +75,37 @@ def promote():
     return better
 
 
+def promote_on_holdout(path: Path):
+    from src.monitor import scores
+    from src.predict import prepare_features
+    from src.utils import load_params
+
+    client = MlflowClient()
+    params = load_params()
+    name = params["mlflow"]["model_name"]
+    frame = pd.read_csv(path)
+    result = {"n_holdout": len(frame)}
+    for alias in ("champion", "challenger"):
+        version = client.get_model_version_by_alias(name, alias)
+        model = mlflow.sklearn.load_model(f"models:/{name}/{version.version}")
+        x = prepare_features(frame, params, list(model.feature_names_in_))
+        result[alias] = {
+            "version": str(version.version),
+            **scores(frame[params["data"]["target"]], model.predict(x)),
+        }
+    better = result["challenger"]["r2"] > result["champion"]["r2"]
+    if better:
+        client.set_registered_model_alias(
+            name, "champion", result["challenger"]["version"]
+        )
+    result["promoted"] = better
+    result["champion_after"] = result["challenger" if better else "champion"]["version"]
+    output = json.dumps(result, indent=2, ensure_ascii=False)
+    (ROOT / "reports/promotion.json").write_text(output, encoding="utf-8")
+    print(output)
+    return better
+
+
 def status():
     client = MlflowClient()
     cfg = settings()
@@ -122,11 +153,12 @@ def main():
     parser.add_argument("action", choices=["register", "promote", "status", "predict"])
     parser.add_argument("--model-uri")
     parser.add_argument("--run-id")
+    parser.add_argument("--holdout", type=Path)
     args = parser.parse_args()
     if args.action == "register":
         register(args.model_uri, args.run_id)
     elif args.action == "promote":
-        promote()
+        promote_on_holdout(args.holdout) if args.holdout else promote()
     elif args.action == "status":
         status()
     else:

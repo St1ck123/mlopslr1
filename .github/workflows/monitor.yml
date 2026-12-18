@@ -1,0 +1,93 @@
+name: Мониторинг Wine Quality
+on:
+  schedule:
+    - cron: '41 3 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+  pages: write
+  id-token: write
+concurrency:
+  group: wine-monitor
+  cancel-in-progress: false
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    outputs:
+      status: ${{ steps.result.outputs.status }}
+      reasons: ${{ steps.result.outputs.reasons }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: '3.13'
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv pip install -r requirements-monitor.txt
+      - name: Reference dataset
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.DAGSHUB_TOKEN }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.DAGSHUB_TOKEN }}
+          AWS_EC2_METADATA_DISABLED: 'true'
+        run: |
+          uv run --no-sync dvc pull data/raw/wine.csv.dvc
+          uv run --no-sync dvc repro
+          uv run --no-sync python -m src.stream
+      - name: Batch prediction and Evidently
+        env:
+          MLFLOW_TRACKING_URI: https://dagshub.com/St1ck123/mlopslr1.mlflow
+          MLFLOW_TRACKING_USERNAME: St1ck123
+          MLFLOW_TRACKING_PASSWORD: ${{ secrets.DAGSHUB_TOKEN }}
+        run: |
+          uv run --no-sync python -m src.predict --input data/stream/white.csv --from-registry champion
+          uv run --no-sync python -m src.monitor --current data/stream/white.csv
+      - id: result
+        run: |
+          echo "status=$(jq -r .status reports/drift.json)" >> "$GITHUB_OUTPUT"
+          echo "reasons=$(jq -r '.reasons | join("; ")' reports/drift.json)" >> "$GITHUB_OUTPUT"
+          cat reports/drift.json >> "$GITHUB_STEP_SUMMARY"
+          mkdir site
+          cp reports/drift.html site/index.html
+          cp reports/target_drift.html reports/drift.json site/
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - uses: actions/upload-artifact@v7
+        with:
+          name: monitor-results
+          path: |
+            reports/drift.json
+            reports/drift.html
+            reports/target_drift.html
+            reports/predictions.csv
+  publish:
+    needs: report
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v5
+  alert:
+    needs: [report, publish]
+    if: needs.report.outputs.status == 'alert'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v9
+        env:
+          REASONS: ${{ needs.report.outputs.reasons }}
+        with:
+          script: |
+            const {owner, repo} = context.repo;
+            const report = `https://${owner.toLowerCase()}.github.io/${repo}/`;
+            const run = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
+            const marker = `<!-- wine-lr4-${context.runId} -->`;
+            const issues = await github.paginate(github.rest.issues.listForRepo, {owner, repo, state: 'all'});
+            if (!issues.some(item => item.body?.includes(marker))) {
+              await github.rest.issues.create({owner, repo,
+                title: `Мониторинг Wine Quality: отклонение ${new Date().toISOString().slice(0,10)}`,
+                body: `${marker}\n${process.env.REASONS}\n\n[Отчёт Evidently](${report})\n[Запуск](${run})`});
+            }
