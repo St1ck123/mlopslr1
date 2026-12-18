@@ -24,6 +24,7 @@ jobs:
           python-version: '3.13'
           enable-cache: true
       - run: uv sync --locked
+      - run: uv pip install -r requirements-release.txt
       - run: uv pip install -r requirements-monitor.txt
       - name: Reference dataset
         env:
