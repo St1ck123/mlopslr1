@@ -1,0 +1,25 @@
+name: Пакетное предсказание Wine Quality
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  predict:
+    runs-on: ubuntu-latest
+    env:
+      MLFLOW_TRACKING_URI: https://dagshub.com/St1ck123/mlopslr1.mlflow
+      MLFLOW_TRACKING_USERNAME: St1ck123
+      MLFLOW_TRACKING_PASSWORD: ${{ secrets.DAGSHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: '3.13'
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run --locked python -m src.stream
+      - run: uv run --locked python -m src.predict --input data/stream/white.csv --from-registry champion
+      - uses: actions/upload-artifact@v7
+        with:
+          name: predictions
+          path: reports/predictions.csv

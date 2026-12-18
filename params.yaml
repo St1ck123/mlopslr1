@@ -29,3 +29,10 @@ mlflow:
   experiment: wine-quality-lr2
   model_name: wine-quality-regressor
   primary_metric: r2
+
+monitor:
+  white_url: https://archive.ics.uci.edu/ml/machine-learning-databases/wine-quality/winequality-white.csv
+  holdout_seed: 42
+  holdout_fraction: 0.2
+  drift_share_threshold: 0.3
+  min_r2_on_stream: 0.25

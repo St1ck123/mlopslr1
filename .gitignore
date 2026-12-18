@@ -21,3 +21,9 @@ reports/registry_status.json
 reports/registry_predictions.csv
 reports/predictions.csv
 results/
+data/stream/
+reports/drift.html
+reports/target_drift.html
+reports/drift.json
+reports/promotion.json
+site/

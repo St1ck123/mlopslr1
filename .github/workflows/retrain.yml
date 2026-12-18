@@ -1,0 +1,63 @@
+name: Переобучение Wine Quality
+on:
+  schedule:
+    - cron: '23 2 * * 1'
+  workflow_dispatch:
+concurrency:
+  group: wine-retrain
+  cancel-in-progress: false
+permissions:
+  contents: write
+  pull-requests: write
+jobs:
+  retrain:
+    runs-on: ubuntu-latest
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.DAGSHUB_TOKEN }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.DAGSHUB_TOKEN }}
+      AWS_EC2_METADATA_DISABLED: 'true'
+      MLFLOW_TRACKING_URI: https://dagshub.com/St1ck123/mlopslr1.mlflow
+      MLFLOW_TRACKING_USERNAME: St1ck123
+      MLFLOW_TRACKING_PASSWORD: ${{ secrets.DAGSHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: '3.13'
+          enable-cache: true
+      - run: uv sync --locked
+      - name: Получение данных и обучение
+        run: |
+          uv run --locked dvc pull data/raw/wine.csv.dvc
+          uv run --locked python -m src.stream --augment
+          uv run --locked dvc add data/raw/wine.csv
+          uv run --locked dvc repro --force
+          uv run --locked dvc push
+      - name: Регистрация и сравнение на фиксированном потоке
+        run: |
+          uv run --locked python -m src.registry register
+          uv run --locked python -m src.registry promote --holdout data/stream/white.csv
+          uv run --locked python -m src.registry status
+          cat reports/promotion.json >> "$GITHUB_STEP_SUMMARY"
+      - name: Зафиксировать новую версию DVC
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add dvc.lock data/raw/wine.csv.dvc reports/metrics.json reports/plots/pred_vs_true.csv
+          if ! git diff --cached --quiet; then
+            branch="retrain/data-${GITHUB_RUN_ID}"
+            git switch -c "$branch"
+            git commit -m "LR4: retrain ${GITHUB_RUN_ID}"
+            git push origin "$branch"
+            gh pr create --base main --head "$branch" --title "LR4: обновление данных ${GITHUB_RUN_ID}" --body "DVC-версия и метрики переобучения. Проверки CI обязательны для main."
+          fi
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: retrain-results
+          path: |
+            reports/promotion.json
+            reports/registry_status.json
+            reports/metrics.json
